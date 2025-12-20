@@ -43,6 +43,7 @@ def add_member(request):
             father_id=data.get('father'),
         )
         member.save()
+        member.refresh_from_db()
         return JsonResponse({'status': 'success', 'member': serialize_member(member)})
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
@@ -64,6 +65,7 @@ def edit_member(request, member_id):
             member.father_id = data.get('father') or None
             
         member.save()
+        member.refresh_from_db()
         return JsonResponse({'status': 'success', 'member': serialize_member(member)})
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
