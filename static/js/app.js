@@ -68,9 +68,14 @@ function enablePanning() {
   const container = document.getElementById('tree-container');
   if (!container) return;
 
+  // Mouse Pan Variables
   let isDown = false;
   let startX, startY;
 
+  // Touch Zoom/Pan Variables
+  let lastTouchDistance = null;
+
+  // --- Mouse Events ---
   container.addEventListener('mousedown', (e) => {
     if (e.target.closest('.member-card') || e.target.closest('.modal') || e.target.closest('.zoom-controls')) return;
     isDown = true;
@@ -91,6 +96,61 @@ function enablePanning() {
     panY = e.pageY - startY;
     updateCanvasTransform();
   });
+
+  // --- Touch Events ---
+  container.addEventListener('touchstart', (e) => {
+    // Check for 2 fingers (Zoom) or 1 finger (Pan)
+    // We also check if we are touching a card/modal/control to allow clicking them
+    if (e.target.closest('.modal') || e.target.closest('.zoom-controls')) return;
+    // For cards, we might want to allow panning if it's a drag, but clicks should work. 
+    // Usually touchstart on a card shouldn't block panning unless we preventDefault immediately
+
+    if (e.touches.length === 2) {
+      lastTouchDistance = getDistance(e.touches[0], e.touches[1]);
+    } else if (e.touches.length === 1) {
+      // Panning
+      if (!e.target.closest('.member-card')) {
+        startX = e.touches[0].pageX - panX;
+        startY = e.touches[0].pageY - panY;
+      }
+    }
+  }, { passive: false });
+
+  container.addEventListener('touchmove', (e) => {
+    // If browsing the tree, prevent default to stop page scrolling
+    if (e.target.closest('.modal')) return; // Allow scroll in modal
+
+    e.preventDefault();
+
+    if (e.touches.length === 2 && lastTouchDistance) {
+      // Pinch Zoom
+      const dist = getDistance(e.touches[0], e.touches[1]);
+      const delta = dist - lastTouchDistance;
+      // Sensitivity factor
+      zoom(delta * 0.005);
+      lastTouchDistance = dist;
+    } else if (e.touches.length === 1 && startX !== undefined) {
+      // Pan
+      panX = e.touches[0].pageX - startX;
+      panY = e.touches[0].pageY - startY;
+      updateCanvasTransform();
+    }
+  }, { passive: false });
+
+  container.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) {
+      lastTouchDistance = null;
+    }
+    if (e.touches.length === 0) {
+      startX = undefined;
+    }
+  });
+}
+
+function getDistance(t1, t2) {
+  const dx = t1.pageX - t2.pageX;
+  const dy = t1.pageY - t2.pageY;
+  return Math.sqrt(dx * dx + dy * dy);
 }
 
 // --- Data & Rendering ---
