@@ -79,6 +79,9 @@
     {% endblock %}
   </main>
 
+  <script>
+    window.isAuthenticated = {{ user.is_authenticated|yesno:"true,false" }};
+  </script>
   <script src="{% static 'js/theme.js' %}"></script>
   {% block scripts %}{% endblock %}
 </body>
