@@ -379,6 +379,7 @@ const SearchController = {
 const ViewController = {
   container: document.getElementById('tree-container'),
   canvas: document.getElementById('tree-canvas'),
+  ticking: false,
 
   init() {
     if (!this.container || !this.canvas) return;
@@ -386,17 +387,25 @@ const ViewController = {
     this.setupTouchEvents();
     this.setupZoomControls();
     // Apply initial zoom
-    this.updateTransform();
+    this.requestUpdate();
   },
 
   updateTransform() {
-    this.canvas.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    this.canvas.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
+    this.ticking = false;
+  },
+
+  requestUpdate() {
+    if (!this.ticking) {
+      requestAnimationFrame(() => this.updateTransform());
+      this.ticking = true;
+    }
   },
 
   zoom(delta) {
     state.zoom += delta;
     state.zoom = Math.max(CONFIG.MIN_ZOOM, Math.min(state.zoom, CONFIG.MAX_ZOOM));
-    this.updateTransform();
+    this.requestUpdate();
   },
 
   setupZoomControls() {
@@ -431,7 +440,7 @@ const ViewController = {
       e.preventDefault();
       state.panX = e.pageX - state.startX;
       state.panY = e.pageY - state.startY;
-      this.updateTransform();
+      this.requestUpdate();
     });
   },
 
@@ -458,7 +467,7 @@ const ViewController = {
       } else if (e.touches.length === 1 && state.startX !== undefined) {
         state.panX = e.touches[0].pageX - state.startX;
         state.panY = e.touches[0].pageY - state.startY;
-        this.updateTransform();
+        this.requestUpdate();
       }
     }, { passive: false });
 
@@ -471,6 +480,11 @@ const ViewController = {
       }
       if (e.touches.length === 0) state.startX = undefined;
     });
+
+    // Prevent Safari Native Zoom
+    this.container.addEventListener('gesturestart', (e) => e.preventDefault());
+    this.container.addEventListener('gesturechange', (e) => e.preventDefault());
+    this.container.addEventListener('gestureend', (e) => e.preventDefault());
   },
 
   shouldIgnoreEvent(e) {
