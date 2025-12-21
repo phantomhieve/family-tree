@@ -152,6 +152,220 @@ body {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  /* Let clicks pass through around it */
+}
+
+/* Ensure children interact */
+.nav-center>* {
+  pointer-events: auto;
+}
+
+.search-container {
+  position: relative;
+  /* Collapsed by default (icon size) + margin? */
+  width: auto;
+  z-index: 200;
+}
+
+.search-bar-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 40px;
+  /* Collapsed width */
+  height: 40px;
+  border-radius: 9999px;
+  background: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline);
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s;
+  overflow: hidden;
+  /* Hide input when collapsed */
+  cursor: pointer;
+  box-shadow: var(--md-sys-shadow-1);
+}
+
+/* Expand on Hover or Focus Within */
+.search-bar-wrapper:hover,
+.search-bar-wrapper:focus-within {
+  width: 260px;
+  box-shadow: var(--md-sys-shadow-2);
+  border-color: var(--md-sys-color-primary);
+}
+
+.search-icon {
+  position: absolute;
+  left: 10px;
+  /* Center in the 40px circle */
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+  z-index: 2;
+}
+
+#member-search {
+  width: 100%;
+  height: 100%;
+  padding: 0 2.2rem 0 2.5rem;
+  /* Left padding space for icon */
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-family: inherit;
+  font-size: 0.9rem;
+  /* Hide text when collapsed */
+  opacity: 0;
+  transition: opacity 0.2s ease 0.1s;
+  /* Slight delay on show */
+  cursor: pointer;
+}
+
+.search-bar-wrapper:hover #member-search,
+.search-bar-wrapper:focus-within #member-search {
+  opacity: 1;
+  cursor: text;
+}
+
+#member-search:focus {
+  outline: none;
+}
+
+.btn-icon-clear {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 50%;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.btn-icon-clear:hover {
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+}
+
+.btn-icon-clear.hidden {
+  display: none;
+}
+
+.search-results {
+  position: absolute;
+  top: 110%;
+  left: 0;
+  width: 100%;
+  background: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: 12px;
+  box-shadow: var(--md-sys-shadow-3);
+  max-height: 300px;
+  overflow-y: auto;
+  z-index: 1000;
+  list-style: none;
+  padding: 0.5rem 0;
+  margin: 0;
+}
+
+.search-results.hidden {
+  display: none;
+}
+
+.search-result-item {
+  padding: 0.6rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+
+.search-result-item:hover {
+  background-color: var(--md-sys-color-surface-variant);
+}
+
+.search-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  background-color: var(--md-sys-color-surface-variant);
+  flex-shrink: 0;
+  border: 1px solid var(--md-sys-color-outline);
+}
+
+.search-avatar-placeholder {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+
+.search-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.search-name {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+}
+
+.search-meta {
+  font-size: 0.75rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* Mobile Tweaks */
+@media (max-width: 768px) {
+  .nav-center {
+    width: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .app-title {
+    display: none;
+    /* Hide title on mobile when search is prominent? Or stack them? */
+    /* Let's try stacking but making search smaller or icon filtering */
+  }
+
+  /* Actually user said "consider mobile view". 
+     Ideally we keep title but maybe smaller. 
+  */
+  .app-title a {
+    font-size: 1.2rem;
+  }
+
+  .search-container {
+    max-width: none;
+    width: auto;
+  }
+
+  /* On mobile maybe expand over title or be small?
+     If we keep it expandable, it works fine. 
+     Just ensure it doesn't overflow screen if nav is tight.
+  */
+  .search-bar-wrapper:focus-within {
+    width: 200px;
+    /* Slightly smaller on mobile if needed */
+  }
 }
 
 .app-title a {
@@ -798,9 +1012,34 @@ body {
 .member-name {
   font-size: 1rem;
   font-weight: 600;
+  margin-bottom: 0.25rem;
   color: var(--md-sys-color-on-surface);
-  margin-bottom: 0.1rem;
 }
+
+.member-dates {
+  font-size: 0.8rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.member-card.highlight {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 4px var(--md-sys-color-primary-container);
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse {
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 0px var(--md-sys-color-primary-container);
+  }
+
+  50% {
+    box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.2);
+    /* using primary color rgb */
+  }
+}
+
 
 .member-dates {
   font-size: 0.8rem;

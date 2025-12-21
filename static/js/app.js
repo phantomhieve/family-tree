@@ -281,6 +281,100 @@ const ModalController = {
   }
 };
 
+// --- Search Controller ---
+const SearchController = {
+  elements: {
+    input: document.getElementById('member-search'),
+    results: document.getElementById('search-results'),
+    clearBtn: document.getElementById('search-clear'),
+  },
+  members: [],
+
+  init(members) {
+    this.members = members;
+    if (!this.elements.input) return;
+
+    this.elements.input.addEventListener('input', (e) => this.handleInput(e));
+    this.elements.clearBtn.addEventListener('click', () => this.clear());
+
+    // Close results when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-container')) {
+        this.hideResults();
+      }
+    });
+  },
+
+  handleInput(e) {
+    const query = e.target.value.toLowerCase().trim();
+    if (query.length === 0) {
+      this.hideResults();
+      this.elements.clearBtn.classList.add('hidden');
+      return;
+    }
+
+    this.elements.clearBtn.classList.remove('hidden');
+    const matches = this.members.filter(m => {
+      const fullName = `${m.first_name} ${m.last_name}`.toLowerCase();
+      // Also match spouse? User request: "impelemnet a seach functionality"
+      // Let's stick to member names first.
+      return fullName.includes(query);
+    });
+
+    this.renderResults(matches);
+  },
+
+  renderResults(matches) {
+    this.elements.results.innerHTML = '';
+    if (matches.length === 0) {
+      this.elements.results.innerHTML = '<li class="search-result-item" style="cursor:default; color:var(--md-sys-color-on-surface-variant);">No results found</li>';
+    } else {
+      matches.slice(0, 10).forEach(m => { // Limit to 10
+        const li = document.createElement('li');
+        li.className = 'search-result-item';
+
+        // Avatar
+        let avatarHTML = '';
+        if (m.photo_url) {
+          avatarHTML = `<div class="search-avatar" style="background-image: url('${m.photo_url}')"></div>`;
+        } else {
+          const initials = (m.first_name?.[0] || '') + (m.last_name?.[0] || '');
+          avatarHTML = `<div class="search-avatar-placeholder">${initials}</div>`;
+        }
+
+        li.innerHTML = `
+          ${avatarHTML}
+          <div class="search-info">
+            <span class="search-name">${m.first_name} ${m.last_name}</span>
+            <span class="search-meta">${m.gender === 'M' ? 'Male' : 'Female'} • ${Utils.formatDate(m.birth_date)}</span>
+          </div>
+        `;
+
+        li.onclick = () => {
+          App.focusMember(m.id);
+          this.hideResults();
+          // Optional: clear input? 
+          // this.clear(); 
+          // Or keep it? Usually nice to clear.
+        };
+        this.elements.results.appendChild(li);
+      });
+    }
+    this.elements.results.classList.remove('hidden');
+  },
+
+  hideResults() {
+    this.elements.results.classList.add('hidden');
+  },
+
+  clear() {
+    this.elements.input.value = '';
+    this.elements.clearBtn.classList.add('hidden');
+    this.hideResults();
+    this.elements.input.focus();
+  }
+};
+
 // --- View Controller (Zoom/Pan) ---
 const ViewController = {
   container: document.getElementById('tree-container'),
@@ -439,6 +533,8 @@ const App = {
 
       this.renderTree(data.members);
       this.populateParentSelects(data.members);
+      SearchController.init(data.members);
+
     } catch (error) {
       console.error('Error fetching members:', error);
       document.getElementById('tree-canvas').innerHTML = '<p class="error-text">Failed to load family tree.</p>';
@@ -557,6 +653,7 @@ const App = {
   createCard(member) {
     const card = document.createElement('div');
     card.className = 'member-card';
+    card.id = `card-${member.id}`; // Add ID for focus
     if (member.gender) card.classList.add(member.gender.toLowerCase());
 
     card.onclick = (e) => {
@@ -756,6 +853,84 @@ const App = {
       console.error(err);
       alert('Delete failed');
     }
+  },
+
+  focusMember(memberId) {
+    const card = document.getElementById(`card-${memberId}`);
+    if (!card) return;
+
+    // Calculate position
+    // We need to move the canvas so that this card is in the center of the viewport.
+    // 1. Get Card Center relative to Canvas (0,0) of the tree content
+    //    Note: The card is inside .tree -> ul -> li -> .node-container
+    //    The .tree is scaled by state.zoom and translated by panX/panY.
+    //    BUT `element.getBoundingClientRect()` gives viewport relative coords.
+    //    This makes it complicated because current transforms affect it.
+
+    // Easier approach:
+    // Reset pan to 0,0 temporarily? No, that jumps.
+
+    // We want:
+    // ViewportCenter = (CardPositionInCanvas * Zoom) + Pan
+    // => Pan = ViewportCenter - (CardPositionInCanvas * Zoom)
+
+    // How to get CardPositionInCanvas?
+    // offsetLeft/Top are relative to offsetParent. 
+    // .tree-canvas contains .tree.
+    // Let's traverse up or use a relative calc.
+
+    // Let's use getBoundingClientRect but compensate for current transform.
+    // Current Transform: T_current = translate(panX, panY) scale(zoom)
+    // Rect = T_current * LocalPos
+    // LocalPos = T_current_inverse * Rect
+
+    // Actually, simple algebra:
+    // rect.x = (localX * zoom) + panX
+    // localX = (rect.x - panX) / zoom
+
+    const container = ViewController.container;
+    const rect = card.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+
+    // Card center relative to viewport
+    const cardCenterX = rect.left + rect.width / 2;
+    const cardCenterY = rect.top + rect.height / 2;
+
+    // Card center relative to Container (Client) without pan/zoom?
+    // No, we need "Local" coordinates inside the canvas div (before transform).
+    // Current state values are reliable if we assume DOM hasn't drifted.
+
+    // Calculate current visual offset from stored pan
+    // Note: state.panX/Y are applied to .tree-canvas
+    // So (rect.left - containerRect.left) is the visual X position in container.
+
+    const visualX = cardCenterX - containerRect.left;
+    const visualY = cardCenterY - containerRect.top;
+
+    // To center it:
+    // We want visualX_new = containerWidth / 2
+    // We shift Pan by (visualX_new - visualX)
+
+    const targetX = containerRect.width / 2;
+    const targetY = containerRect.height / 2;
+
+    const deltaX = targetX - visualX;
+    const deltaY = targetY - visualY;
+
+    // Apply
+    state.panX += deltaX;
+    state.panY += deltaY;
+
+    ViewController.updateTransform();
+
+    // Highlight
+    // Remove highlight from others
+    document.querySelectorAll('.member-card.highlight').forEach(el => el.classList.remove('highlight'));
+
+    card.classList.add('highlight');
+    setTimeout(() => {
+      card.classList.remove('highlight');
+    }, 2000);
   }
 };
 
