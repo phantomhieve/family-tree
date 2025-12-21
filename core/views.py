@@ -32,7 +32,12 @@ def get_members(request):
 @require_http_methods(["POST"])
 def add_member(request):
     try:
-        data = json.loads(request.body)
+        # Check content type to decide between JSON and Form Data
+        if request.content_type == 'application/json':
+            data = json.loads(request.body)
+        else:
+            data = request.POST
+
         member = FamilyMember(
             first_name=data.get('first_name'),
             last_name=data.get('last_name'),
@@ -42,7 +47,22 @@ def add_member(request):
             gender=data.get('gender') or '',
             father_id=data.get('father'),
         )
-        member.save()
+        
+        if 'photo' in request.FILES:
+            photo = request.FILES['photo']
+            if photo.size > 4 * 1024 * 1024:
+                return JsonResponse({'status': 'error', 'message': 'Image too large. Max 4MB.'}, status=400)
+            
+            # Save first to get ID
+            member.save()
+            
+            # Rename and Save Photo
+            ext = photo.name.split('.')[-1]
+            filename = f"member_{member.id}_{member.first_name}.{ext}"
+            member.photo.save(filename, photo, save=True)
+        else:
+            member.save()
+
         member.refresh_from_db()
         return JsonResponse({'status': 'success', 'member': serialize_member(member)})
     except Exception as e:
@@ -53,7 +73,13 @@ def add_member(request):
 def edit_member(request, member_id):
     member = get_object_or_404(FamilyMember, id=member_id)
     try:
-        data = json.loads(request.body)
+        if request.content_type == 'application/json':
+            data = json.loads(request.body)
+        else:
+            data = request.POST
+            if request.method == 'POST':
+                 data = request.POST
+
         member.first_name = data.get('first_name', member.first_name)
         member.last_name = data.get('last_name', member.last_name)
         member.spouse_name = data.get('spouse_name', member.spouse_name)
@@ -63,6 +89,20 @@ def edit_member(request, member_id):
         
         if 'father' in data:
             member.father_id = data.get('father') or None
+            
+        if 'photo' in request.FILES:
+            photo = request.FILES['photo']
+            if photo.size > 4 * 1024 * 1024:
+                return JsonResponse({'status': 'error', 'message': 'Image too large. Max 4MB.'}, status=400)
+
+            # Delete old photo if it exists
+            if member.photo:
+                member.photo.delete(save=False)
+
+            # Rename and Save New Photo
+            ext = photo.name.split('.')[-1]
+            filename = f"member_{member.id}_{member.first_name}.{ext}"
+            member.photo.save(filename, photo, save=False)
             
         member.save()
         member.refresh_from_db()

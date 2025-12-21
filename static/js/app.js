@@ -64,6 +64,9 @@ const ModalController = {
     closeBtns: document.querySelectorAll('.close-modal'),
   },
 
+  croppedBlob: null,
+  cropper: null,
+
   init() {
     // Member Modal Close
     this.elements.closeBtns.forEach(btn => btn.addEventListener('click', () => this.close()));
@@ -74,12 +77,77 @@ const ModalController = {
       this.elements.genderSelect.addEventListener('change', (e) => this.handleGenderChange(e));
     }
 
+    // Photo Logic
+    const photoInput = document.getElementById('photo-input');
+    const btnCrop = document.getElementById('btn-crop');
+    const btnCancelCrop = document.getElementById('btn-cancel-crop');
+
+    if (photoInput) photoInput.addEventListener('change', (e) => this.handleFileSelect(e));
+    if (btnCrop) btnCrop.addEventListener('click', () => this.handleCrop());
+    if (btnCancelCrop) btnCancelCrop.addEventListener('click', () => this.handleCancelCrop());
+
     // Delete Modal Setup
     if (this.elements.deleteModal) {
       const cancelBtn = document.getElementById('cancel-delete');
       const closeDelBtn = this.elements.deleteModal.querySelector('.close-modal-delete');
       if (cancelBtn) cancelBtn.onclick = () => this.closeDelete();
       if (closeDelBtn) closeDelBtn.onclick = () => this.closeDelete();
+    }
+  },
+
+  handleFileSelect(e) {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.size > 4 * 1024 * 1024) { // 4MB Limit
+        alert('File size exceeds 4MB limit.');
+        e.target.value = ''; // Clear input
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = document.getElementById('image-to-crop');
+        img.src = e.target.result;
+        document.getElementById('img-container').style.display = 'block';
+        document.getElementById('crop-actions').style.display = 'flex';
+
+        if (this.cropper) {
+          this.cropper.destroy();
+        }
+        this.cropper = new Cropper(img, {
+          aspectRatio: 1,
+          viewMode: 1,
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+  },
+
+  handleCrop() {
+    if (!this.cropper) return;
+    const canvas = this.cropper.getCroppedCanvas({ width: 300, height: 300 });
+
+    canvas.toBlob((blob) => {
+      this.croppedBlob = blob;
+
+      // Show Preview
+      const preview = document.getElementById('photo-preview');
+      preview.style.backgroundImage = `url('${canvas.toDataURL()}')`;
+      document.getElementById('preview-container').style.display = 'block';
+
+      // Hide Cropper
+      this.handleCancelCrop(false);
+    });
+  },
+
+  handleCancelCrop(clearInput = true) {
+    if (this.cropper) {
+      this.cropper.destroy();
+      this.cropper = null;
+    }
+    document.getElementById('img-container').style.display = 'none';
+    document.getElementById('crop-actions').style.display = 'none';
+    if (clearInput) {
+      document.getElementById('photo-input').value = '';
     }
   },
 
@@ -137,6 +205,15 @@ const ModalController = {
       this.elements.spouseGroup.style.display = 'none';
     }
 
+    // Preview Existing Photo
+    if (member.photo_url) {
+      const preview = document.getElementById('photo-preview');
+      preview.style.backgroundImage = `url('${member.photo_url}')`;
+      document.getElementById('preview-container').style.display = 'block';
+    } else {
+      document.getElementById('preview-container').style.display = 'none';
+    }
+
     // Attach Handler
     this.elements.form.onsubmit = (e) => App.handleFormSubmit(e);
 
@@ -179,6 +256,10 @@ const ModalController = {
 
   resetForm() {
     this.elements.form.reset();
+    this.handleCancelCrop();
+    this.croppedBlob = null;
+    document.getElementById('preview-container').style.display = 'none';
+    document.getElementById('photo-preview').style.backgroundImage = '';
   },
 
   show() {
@@ -558,28 +639,39 @@ const App = {
   async handleFormSubmit(e) {
     e.preventDefault();
     const id = document.getElementById('member-id').value;
-    const formData = new FormData(e.target);
-    const data = Object.fromEntries(formData.entries());
+    const form = e.target;
+    // Use FormData for file upload support
+    const formData = new FormData(form);
 
-    // Clean data
-    for (let key in data) if (data[key] === '') data[key] = null;
+    // Clean data (optional, but good for empty strings if backend expects null)
+    // However, FormData sends empty strings. Backend handles it with `or None`.
 
     // Ensure gender if disabled
-    if (!data.gender && document.getElementById('gender-select').disabled) {
-      data.gender = document.getElementById('gender-select').value;
+    if (!formData.get('gender') && document.getElementById('gender-select').disabled) {
+      formData.append('gender', document.getElementById('gender-select').value);
     }
 
+    // Append Cropped File if exists
+    if (ModalController.croppedBlob) {
+      formData.append('photo', ModalController.croppedBlob, 'profile_photo.png');
+    }
+
+    // Determine URL and Method
+    // For File Uploads via Fetch, use POST for both Add and Edit (Edit uses POST to existing ID endpoint which Views must handle)
+    // If backend only supports PUT for update, we might have issues with MultiPart.
+    // We updated views.py to accept POST for updates.
+
     const url = id ? CONFIG.API.EDIT(id) : CONFIG.API.ADD;
-    const method = id ? 'PUT' : 'POST';
+    const method = 'POST'; // Always POST for multipart/form-data compatibility with Django
 
     try {
       const response = await fetch(url, {
         method: method,
         headers: {
-          'Content-Type': 'application/json',
+          // 'Content-Type': 'multipart/form-data', // DO NOT SET THIS! Browser sets it with boundary.
           'X-CSRFToken': Utils.getCsrfToken()
         },
-        body: JSON.stringify(data)
+        body: formData
       });
       const result = await response.json();
 
