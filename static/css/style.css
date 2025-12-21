@@ -155,12 +155,22 @@ body {
 }
 
 .app-title a {
-  font-size: 1.75rem;
+  font-size: 1.5rem;
   font-weight: 700;
-  color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-surface);
+  /* Dark clean text */
   text-decoration: none;
-  text-shadow: 0 0 20px var(--md-sys-color-surface);
-  /* Legibility glow */
+  letter-spacing: -0.02em;
+  transition: color 0.2s;
+}
+
+[data-theme="dark"] .app-title a {
+  color: var(--md-sys-color-on-surface);
+  /* Light text in dark mode */
+}
+
+.app-title a:hover {
+  color: var(--md-sys-color-primary);
 }
 
 /* Full Screen Main */
@@ -1066,4 +1076,57 @@ body {
 /* Dark Mode adjustments for new button */
 [data-theme="dark"] .btn-add-parent {
   background: var(--md-sys-color-primary);
+}
+
+/* Floating Contact Info */
+.floating-contact {
+  position: fixed;
+  bottom: 2rem;
+  left: 2rem;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  padding: 0.75rem 1.25rem;
+  border-radius: 50px;
+  box-shadow: var(--md-sys-shadow-3);
+  z-index: 900;
+  /* Above tree, below modal (1000) */
+  font-size: 0.85rem;
+  border: 1px solid var(--md-sys-color-outline);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  /* Glassmorphism */
+  background: rgba(255, 255, 255, 0.8);
+}
+
+[data-theme="dark"] .floating-contact {
+  background: rgba(31, 41, 55, 0.8);
+  /* Gray 800 with opacity */
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.floating-contact:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--md-sys-shadow-4);
+}
+
+.floating-contact strong {
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .floating-contact {
+    bottom: 1rem;
+    left: 1rem;
+    right: 1rem;
+    /* Full width on tiny screens? Maybe just normal flow */
+    width: auto;
+    font-size: 0.75rem;
+    text-align: center;
+    justify-content: center;
+  }
 }
