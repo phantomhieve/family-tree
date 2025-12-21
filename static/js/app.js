@@ -154,8 +154,12 @@ const ModalController = {
   handleGenderChange(e) {
     if (this.elements.genderSelect.disabled) return; // Ignore if locked
 
-    if (e.target.value === 'M') {
+    // Show spouse for both M and F (User Request)
+    const gender = e.target.value;
+    if (gender === 'M' || gender === 'F') {
       this.elements.spouseGroup.style.display = 'block';
+      const input = this.elements.spouseGroup.querySelector('input');
+      if (input) input.placeholder = gender === 'M' ? "Wife's Name" : "Husband's Name";
     } else {
       this.elements.spouseGroup.style.display = 'none';
       if (this.elements.form.spouse_name) this.elements.form.spouse_name.value = '';
@@ -199,8 +203,10 @@ const ModalController = {
     if (this.elements.fatherSelect) this.elements.fatherSelect.value = member.father_id || '';
 
     // Logic for spouse field
-    if (member.gender === 'M') {
+    if (member.gender === 'M' || member.gender === 'F') {
       this.elements.spouseGroup.style.display = 'block';
+      const input = this.elements.spouseGroup.querySelector('input');
+      if (input) input.placeholder = member.gender === 'M' ? "Wife's Name" : "Husband's Name";
     } else {
       this.elements.spouseGroup.style.display = 'none';
     }
