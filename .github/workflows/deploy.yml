@@ -1,0 +1,134 @@
+name: Build and Deploy to Homelab k3s
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: familytree-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ghcr.io/phantomhieve/family-tree
+
+jobs:
+  build:
+    name: Check, Build & Push to GHCR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Compute immutable image tag
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Python syntax & Django system check
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install --no-cache-dir -r requirements.txt
+          SECRET_KEY=ci-check-only DEBUG=True python manage.py check
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE_NAME }}:main
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Migrate & Roll Out on Homelab k3s
+    needs: build
+    runs-on: [self-hosted, homelab-k8s]
+    steps:
+      - name: Run pre-rollout Django DB migrations
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
+          JOB_NAME: familytree-migrate-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          kubectl -n familytree delete job "$JOB_NAME" --ignore-not-found
+          cat <<EOF | kubectl apply -f -
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: ${JOB_NAME}
+            namespace: familytree
+            labels:
+              app.kubernetes.io/name: familytree
+              app.kubernetes.io/component: migrate
+          spec:
+            backoffLimit: 1
+            ttlSecondsAfterFinished: 600
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/name: familytree
+                  app.kubernetes.io/component: migrate
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 1000
+                  runAsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: migrate
+                    image: ${IMAGE}
+                    imagePullPolicy: Always
+                    command: ["python", "manage.py", "migrate", "--noinput"]
+                    envFrom:
+                      - secretRef:
+                          name: familytree-env
+                    env:
+                      - name: DB_SSLMODE
+                        value: require
+                    resources:
+                      requests:
+                        cpu: 50m
+                        memory: 128Mi
+                      limits:
+                        cpu: 500m
+                        memory: 384Mi
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities:
+                        drop: ["ALL"]
+          EOF
+          kubectl -n familytree wait --for=condition=complete "job/${JOB_NAME}" --timeout=120s
+          kubectl -n familytree logs "job/${JOB_NAME}"
+
+      - name: Update Deployment image and verify rollout
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          kubectl -n familytree set image deployment/familytree familytree="$IMAGE"
+          kubectl -n familytree rollout status deployment/familytree --timeout=180s
+          kubectl -n familytree get pods -l app.kubernetes.io/name=familytree -o wide

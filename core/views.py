@@ -1,10 +1,38 @@
 import json
+import re
 from django.shortcuts import render, get_object_or_404
-from django.http import JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import ensure_csrf_cookie
-from .models import FamilyMember
+from .models import FamilyMember, MediaFile
+
+ALLOWED_PHOTO_EXTENSIONS = {'jpg', 'jpeg', 'png', 'webp', 'gif'}
+
+
+def _sanitize_photo_filename(member_id, first_name, original_name):
+    ext = original_name.rsplit('.', 1)[-1].lower() if '.' in original_name else ''
+    if ext not in ALLOWED_PHOTO_EXTENSIONS:
+        raise ValueError('Invalid image format. Allowed: JPG, PNG, WEBP, GIF.')
+    safe_name = re.sub(r'[^A-Za-z0-9_-]', '_', str(first_name or 'member'))[:40]
+    return f"member_{member_id}_{safe_name}.{ext}"
+
+def healthz(request):
+    return HttpResponse('ok', content_type='text/plain')
+
+
+def serve_media(request, path):
+    clean = path.lstrip('/')
+    try:
+        obj = MediaFile.objects.get(name=clean)
+    except MediaFile.DoesNotExist:
+        raise Http404("Media not found")
+    resp = HttpResponse(bytes(obj.data), content_type=obj.content_type)
+    resp['Cache-Control'] = 'public, max-age=604800'
+    resp['Content-Security-Policy'] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
+    resp['X-Content-Type-Options'] = 'nosniff'
+    return resp
+
 
 @ensure_csrf_cookie
 def index(request):
@@ -53,12 +81,12 @@ def add_member(request):
             if photo.size > 4 * 1024 * 1024:
                 return JsonResponse({'status': 'error', 'message': 'Image too large. Max 4MB.'}, status=400)
             
+            filename = _sanitize_photo_filename(0, data.get('first_name'), photo.name)
             # Save first to get ID
             member.save()
             
             # Rename and Save Photo
-            ext = photo.name.split('.')[-1]
-            filename = f"member_{member.id}_{member.first_name}.{ext}"
+            filename = _sanitize_photo_filename(member.id, member.first_name, photo.name)
             member.photo.save(filename, photo, save=True)
         else:
             member.save()
@@ -95,13 +123,13 @@ def edit_member(request, member_id):
             if photo.size > 4 * 1024 * 1024:
                 return JsonResponse({'status': 'error', 'message': 'Image too large. Max 4MB.'}, status=400)
 
+            filename = _sanitize_photo_filename(member.id, member.first_name, photo.name)
+
             # Delete old photo if it exists
             if member.photo:
                 member.photo.delete(save=False)
 
             # Rename and Save New Photo
-            ext = photo.name.split('.')[-1]
-            filename = f"member_{member.id}_{member.first_name}.{ext}"
             member.photo.save(filename, photo, save=False)
             
         member.save()

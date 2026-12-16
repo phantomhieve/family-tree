@@ -1,5 +1,6 @@
 from django.db import models
 
+
 class FamilyMember(models.Model):
     GENDER_CHOICES = [
         ('M', 'Male'),
@@ -21,3 +22,15 @@ class FamilyMember(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}"
+
+
+class MediaFile(models.Model):
+    """Stores uploaded user media in PostgreSQL so app replicas stay 100% stateless & HA."""
+
+    name = models.CharField(max_length=255, unique=True, db_index=True)
+    content_type = models.CharField(max_length=128, default='application/octet-stream')
+    data = models.BinaryField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name

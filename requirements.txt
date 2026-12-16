@@ -2,3 +2,5 @@ Django>=5.0
 psycopg2-binary
 python-dotenv
 gunicorn
+Pillow
+whitenoise
